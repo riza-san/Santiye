@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Günlük İşlerim</title>
+<style>
+:root{--bg:#eef2f6;--card:#fff;--ink:#17263a;--soft:#5d6c80;--line:#d5dde7;--blue:#1f5fbf;--done:#1d7a55;--red:#b3362c;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#101823;--card:#182333;--ink:#e8eef6;--soft:#9aaabe;--line:#2c3a4f;--blue:#7fb0ff;--done:#62c99b;--red:#ff8d80;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:20px 16px 48px}
+h1{margin:0;font-size:1.7rem;text-transform:capitalize}
+.gun{display:flex;justify-content:space-between;align-items:center;gap:8px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:10px 12px}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+progress{width:100%;height:10px;margin-top:14px;accent-color:var(--done)}
+#ozet{margin:2px 0 16px;color:var(--soft)}
+form{display:flex;gap:8px;flex-wrap:wrap}
+#metin{flex:1 1 100%}
+#oncelik{flex:1}
+form button{background:var(--blue);color:var(--bg);border-color:var(--blue);font-weight:600}
+ul{list-style:none;margin:16px 0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:10px}
+li{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--line)}
+li:last-child{border:0}
+li input{width:22px;height:22px;flex:none;accent-color:var(--done)}
+li span{flex:1;overflow-wrap:anywhere}
+li.tamam span{text-decoration:line-through;color:var(--soft)}
+li small{color:var(--red);font-weight:600}
+li button{border:0;background:none;color:var(--soft);padding:8px}
+nav{display:flex;gap:6px;margin-bottom:18px}
+nav{flex-wrap:wrap}
+nav button{flex:1 0 30%;padding:10px 6px}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+[hidden]{display:none!important}
+h2{margin:0 0 12px;font-size:1.4rem}
+form input,form select{min-width:0;flex:1}
+li span small{display:block;color:var(--soft);font-weight:400}
+li select,li .miktar{padding:6px;flex:none}
+li .miktar{width:84px}
+li .ac{flex:1;text-align:left;color:var(--ink)}
+li.konum{flex-wrap:wrap}
+li.konum b{flex-basis:100%}
+li.konum input{width:auto;height:auto;flex:1 1 100%;min-width:0}
+li.konum a{color:var(--blue)}
+li.konum button{border:1px solid var(--line);color:var(--ink)}
+.bos{color:var(--soft);justify-content:center;padding:28px 12px}
+#tasi{width:100%}
+</style>
+</head>
+<body>
+<main>
+  <nav aria-label="Bölümler">
+    <button data-s="isler" aria-pressed="true">İşler</button>
+    <button data-s="proje" aria-pressed="false">Projeler</button>
+  </nav>
+  <section id="isler">
+  <div class="gun">
+    <button id="geri" aria-label="Önceki gün">‹</button>
+    <h1 id="baslik"></h1>
+    <button id="ileri" aria-label="Sonraki gün">›</button>
+  </div>
+  <progress id="cubuk" value="0" max="1"></progress>
+  <p id="ozet"></p>
+  <form id="form">
+    <input id="metin" placeholder="Yapılacak işi yazın" aria-label="Yeni iş" required>
+    <select id="oncelik" aria-label="Öncelik">
+      <option value="0">Normal</option>
+      <option value="1">Önemli</option>
+    </select>
+    <button>Ekle</button>
+  </form>
+  <ul id="liste"></ul>
+  <button id="tasi">Bitmeyenleri ertesi güne taşı</button>
+  </section>
+  <section id="proje" hidden>
+  <div id="projeGenel">
+    <h2>Projeler</h2>
+    <form id="projeForm">
+      <input id="projeAd" placeholder="Proje adı" aria-label="Proje adı" required>
+      <button>Proje ekle</button>
+    </form>
+    <ul id="projeListe"></ul>
+  </div>
+  <div id="projeDetay" hidden>
+    <button id="don">‹ Tüm projeler</button>
+    <h2 id="projeBaslik" style="margin-top:14px"></h2>
+    <nav aria-label="Proje içeriği">
+      <button data-alt="arac" aria-pressed="true">Araçlar</button>
+      <button data-alt="malzeme" aria-pressed="false">Malzemeler</button>
+      <button data-alt="kuyu" aria-pressed="false">Kuyular</button>
+      <button data-alt="personel" aria-pressed="false">Personel</button>
+      <button data-alt="puantaj" aria-pressed="false">Puantaj</button>
+      <button data-alt="gider" aria-pressed="false">Gider</button>
+    </nav>
+  <div id="arac">
+    <form id="aracForm">
+      <input id="aracAd" placeholder="Araç (ör. ekskavatör)" aria-label="Araç adı" required style="flex-basis:100%">
+      <input id="aracPlaka" placeholder="Plaka veya no" aria-label="Plaka veya numara">
+      <button>Ekle</button>
+    </form>
+    <ul id="aracListe"></ul>
+  </div>
+  <div id="malzeme" hidden>
+    <form id="malForm">
+      <input id="malAd" placeholder="Malzeme (ör. çimento)" aria-label="Malzeme adı" required style="flex-basis:100%">
+      <input id="malMiktar" type="number" min="0" step="any" placeholder="Miktar" aria-label="Miktar" required>
+      <select id="malBirim" aria-label="Birim"><option>adet</option><option>torba</option><option>ton</option><option>kg</option><option>m</option><option>m²</option><option>m³</option><option>litre</option></select>
+      <button>Ekle</button>
+    </form>
+    <ul id="malListe"></ul>
+  </div>
+  <div id="kuyu" hidden>
+    <form id="kuyuForm">
+      <input id="kuyuAd" placeholder="Kuyu adı veya no" aria-label="Kuyu adı veya numarası" required style="flex-basis:100%">
+      <input id="kuyuTarih" type="date" aria-label="Tarih" required style="flex-basis:100%">
+      <input id="kuyuBas" type="number" min="0" step="any" placeholder="Başlangıç (m)" aria-label="Başlangıç metresi" required>
+      <input id="kuyuBit" type="number" min="0" step="any" placeholder="Bitiş (m)" aria-label="Bitiş metresi" required>
+      <button>Ekle</button>
+    </form>
+    <p id="kuyuHata" role="alert" style="color:var(--red)"></p>
+    <label>Ay <select id="ay"></select></label>
+    <p id="ayOzet" style="white-space:pre-line;font-weight:600"></p>
+    <ul id="kuyuListe"></ul>
+    <h2>Kuyu konumları</h2>
+    <p id="konumBilgi" role="status"></p>
+    <ul id="konumListe"></ul>
+  </div>
+  <div id="personel" hidden>
+    <form id="perForm">
+      <input id="perAd" placeholder="Ad soyad" aria-label="Ad soyad" required style="flex-basis:100%">
+      <input id="perGorev" placeholder="Görevi" aria-label="Görevi">
+      <input id="perTel" type="tel" placeholder="Telefon" aria-label="Telefon">
+      <button>Ekle</button>
+    </form>
+    <ul id="perListe"></ul>
+  </div>
+  <div id="puantaj" hidden>
+    <label>Gün <input id="pTarih" type="date"></label>
+    <ul id="pListe"></ul>
+    <label>Ay <select id="pAy"></select></label>
+    <p id="pOzet" style="white-space:pre-line;font-weight:600"></p>
+  </div>
+  <div id="gider" hidden>
+    <form id="gForm">
+      <select id="gTur" aria-label="Gider türü"><option>Yakıt</option><option>Bakım</option><option>Malzeme</option><option>Yemek</option><option>Diğer</option></select>
+      <input id="gTarih" type="date" aria-label="Tarih" required>
+      <select id="gArac" aria-label="Araç" style="flex-basis:100%"></select>
+      <input id="gLitre" type="number" min="0" step="any" placeholder="Litre (yakıt)" aria-label="Litre">
+      <input id="gTutar" type="number" min="0" step="any" placeholder="Tutar (TL)" aria-label="Tutar" required>
+      <input id="gNot" placeholder="Açıklama" aria-label="Açıklama" style="flex-basis:100%">
+      <button>Ekle</button>
+    </form>
+    <p><label>Ay <select id="gAy"></select></label></p>
+    <p id="gOzet" style="white-space:pre-line;font-weight:600"></p>
+    <ul id="gListe"></ul>
+  </div>
+    <button id="projeSil">Projeyi sil</button>
+  </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const ANAHTAR = "gunlukIsler";
+let veri = {};
+try { veri = JSON.parse(localStorage.getItem(ANAHTAR)) || {}; } catch (e) {}
+let tarih = new Date();
+
+const anahtar = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].join("-");
+const isler = d => veri[anahtar(d)] || (veri[anahtar(d)] = []);
+const ertesi = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+function kaydet() {
+  try { localStorage.setItem(ANAHTAR, JSON.stringify(veri)); } catch (e) {}
+  ciz();
+}
+
+function ciz() {
+  const liste = isler(tarih);
+  const biten = liste.filter(i => i.tamam).length;
+  $("baslik").textContent = anahtar(tarih) === anahtar(new Date())
+    ? "Bugün"
+    : tarih.toLocaleDateString("tr-TR", {day:"numeric", month:"long", weekday:"long"});
+  $("cubuk").value = liste.length ? biten / liste.length : 0;
+  $("ozet").textContent = tarih.toLocaleDateString("tr-TR", {day:"numeric", month:"long"}) +
+    ", " + liste.length + " işten " + biten + " tanesi tamamlandı";
+  $("liste").textContent = "";
+  if (!liste.length) {
+    const li = document.createElement("li");
+    li.className = "bos";
+    li.textContent = "Bu gün için iş yok. Yukarıdan ekleyin.";
+    $("liste").append(li);
+  }
+  [...liste].sort((a, b) => a.tamam - b.tamam || b.onemli - a.onemli).forEach(is => {
+    const li = document.createElement("li");
+    const kutu = document.createElement("input");
+    const yazi = document.createElement("span");
+    const sil = document.createElement("button");
+    kutu.type = "checkbox";
+    kutu.checked = is.tamam;
+    kutu.setAttribute("aria-label", is.metin);
+    kutu.onchange = () => { is.tamam = kutu.checked; kaydet(); };
+    li.className = is.tamam ? "tamam" : "";
+    yazi.textContent = is.metin;
+    sil.textContent = "Sil";
+    sil.onclick = () => { liste.splice(liste.indexOf(is), 1); kaydet(); };
+    li.append(kutu, yazi);
+    if (is.onemli) {
+      const etiket = document.createElement("small");
+      etiket.textContent = "Önemli";
+      li.append(etiket);
+    }
+    li.append(sil);
+    $("liste").append(li);
+  });
+  $("tasi").hidden = !liste.some(i => !i.tamam);
+}
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const metin = $("metin").value.trim();
+  if (!metin) return;
+  isler(tarih).push({metin, onemli: +$("oncelik").value, tamam: false});
+  $("metin").value = "";
+  kaydet();
+};
+$("geri").onclick = () => { tarih = ertesi(tarih, -1); ciz(); };
+$("ileri").onclick = () => { tarih = ertesi(tarih, 1); ciz(); };
+$("tasi").onclick = () => {
+  const liste = isler(tarih);
+  isler(ertesi(tarih, 1)).push(...liste.filter(i => !i.tamam));
+  veri[anahtar(tarih)] = liste.filter(i => i.tamam);
+  kaydet();
+};
+ciz();
+
+const SANTIYE = "santiyeKayit";
+let santiye = {projeler: []};
+try { santiye = JSON.parse(localStorage.getItem(SANTIYE)) || santiye; } catch (e) {}
+if (!santiye.projeler) {
+  const dolu = santiye.arac.length || santiye.malzeme.length;
+  santiye = {projeler: dolu ? [{ad: "Genel", arac: santiye.arac, malzeme: santiye.malzeme}] : []};
+}
+let secili = null;
+const el = (tur, ozellik) => Object.assign(document.createElement(tur), ozellik);
+
+function santiyeKaydet() {
+  try { localStorage.setItem(SANTIYE, JSON.stringify(santiye)); } catch (e) {}
+  santiyeCiz();
+}
+
+function listeCiz(id, dizi, bosYazi, satir, asil = dizi) {
+  const ul = $(id);
+  ul.textContent = "";
+  if (!dizi.length) ul.append(el("li", {className: "bos", textContent: bosYazi}));
+  dizi.forEach(kayit => {
+    const li = el("li", {});
+    const sil = el("button", {textContent: "Sil", onclick: () => {
+      if (sil.textContent === "Sil") { sil.textContent = "Emin misiniz?"; return; }
+      asil.splice(asil.indexOf(kayit), 1); santiyeKaydet();
+    }});
+    li.append(...satir(kayit), sil);
+    ul.append(li);
+  });
+}
+
+function santiyeCiz() {
+  $("projeGenel").hidden = !!secili;
+  $("projeDetay").hidden = !secili;
+  const ul = $("projeListe");
+  ul.textContent = "";
+  if (!santiye.projeler.length) ul.append(el("li", {className: "bos", textContent: "Henüz proje yok. Yukarıdan ekleyin."}));
+  santiye.projeler.forEach(p => {
+    const ac = el("button", {className: "ac", onclick: () => { secili = p; $("gForm").reset(); $("pTarih").value = $("gTarih").value = bugun(); $("konumBilgi").textContent = ""; $("kuyuForm").reset(); $("perForm").reset(); $("kuyuTarih").value = bugun(); $("kuyuHata").textContent = ""; $("projeSil").textContent = "Projeyi sil"; santiyeCiz(); }});
+    ac.append(el("b", {textContent: p.ad}), el("div", {textContent: p.arac.length + " araç, " + p.malzeme.length + " malzeme, " + (p.personel || []).length + " personel"}));
+    const li = el("li", {});
+    li.append(ac);
+    ul.append(li);
+  });
+  if (!secili) return;
+  $("projeBaslik").textContent = secili.ad;
+  kuyuCiz();
+  konumCiz();
+  giderCiz();
+  listeCiz("perListe", secili.personel || (secili.personel = []), "Henüz personel yok. Yukarıdan ekleyin.", k => {
+    const yazi = el("span", {textContent: k.ad});
+    yazi.append(el("small", {textContent: k.gorev}));
+    if (!k.tel) return [yazi];
+    const ara = el("a", {href: "tel:" + k.tel.replace(/[^0-9+]/g, ""), textContent: k.tel});
+    ara.style.color = "var(--blue)";
+    return [yazi, ara];
+  });
+  puantajCiz();
+  listeCiz("aracListe", secili.arac, "Henüz araç yok. Yukarıdan ekleyin.", a => {
+    const yazi = el("span", {textContent: a.ad});
+    yazi.append(el("small", {textContent: a.plaka}));
+    const durum = el("select", {ariaLabel: a.ad + " durumu"});
+    ["Çalışıyor", "Boşta", "Arızalı"].forEach(d => durum.append(el("option", {textContent: d})));
+    durum.value = a.durum;
+    durum.onchange = () => { a.durum = durum.value; santiyeKaydet(); };
+    return [yazi, durum];
+  });
+  listeCiz("malListe", secili.malzeme, "Henüz malzeme yok. Yukarıdan ekleyin.", m => {
+    const miktar = el("input", {className: "miktar", type: "number", min: 0, step: "any", value: m.miktar, ariaLabel: m.ad + " miktarı"});
+    miktar.onchange = () => { if (miktar.value !== "") m.miktar = +miktar.value; santiyeKaydet(); };
+    return [el("span", {textContent: m.ad}), miktar, el("b", {textContent: m.birim})];
+  });
+}
+
+$("aracForm").onsubmit = e => {
+  e.preventDefault();
+  const ad = $("aracAd").value.trim();
+  if (!ad) return;
+  secili.arac.push({ad, plaka: $("aracPlaka").value.trim(), durum: "Çalışıyor"});
+  e.target.reset();
+  santiyeKaydet();
+};
+$("malForm").onsubmit = e => {
+  e.preventDefault();
+  const ad = $("malAd").value.trim();
+  if (!ad) return;
+  secili.malzeme.push({ad, miktar: +$("malMiktar").value, birim: $("malBirim").value});
+  e.target.reset();
+  santiyeKaydet();
+};
+const ikili = n => String(n).padStart(2, "0");
+const bugun = () => { const d = new Date(); return d.getFullYear() + "-" + ikili(d.getMonth() + 1) + "-" + ikili(d.getDate()); };
+const metre = n => n.toLocaleString("tr-TR", {maximumFractionDigits: 2}) + " m";
+const ayAdi = a => new Date(a + "-01T12:00").toLocaleDateString("tr-TR", {month: "long", year: "numeric"});
+let seciliAy = bugun().slice(0, 7);
+
+function kuyuCiz() {
+  const tum = secili.kuyu || (secili.kuyu = []);
+  const aylar = [...new Set([seciliAy, bugun().slice(0, 7), ...tum.map(k => k.tarih.slice(0, 7))])].sort().reverse();
+  $("ay").textContent = "";
+  aylar.forEach(a => $("ay").append(el("option", {value: a, textContent: ayAdi(a)})));
+  $("ay").value = seciliAy;
+  const liste = tum.filter(k => k.tarih.startsWith(seciliAy)).sort((a, b) => b.tarih.localeCompare(a.tarih));
+  const toplam = {};
+  liste.forEach(k => toplam[k.ad] = (toplam[k.ad] || 0) + k.bit - k.bas);
+  $("ayOzet").textContent = ["Aylık toplam: " + metre(liste.reduce((t, k) => t + k.bit - k.bas, 0)),
+    ...Object.entries(toplam).map(([ad, m]) => ad + ": " + metre(m))].join("\n");
+  listeCiz("kuyuListe", liste, "Bu ay için kuyu kaydı yok.", k => {
+    const yazi = el("span", {textContent: k.ad});
+    yazi.append(el("small", {textContent: k.tarih.split("-").reverse().join(".") + ", " + metre(k.bas) + " ile " + metre(k.bit) + " arası"}));
+    return [yazi, el("b", {textContent: metre(k.bit - k.bas)})];
+  }, tum);
+}
+
+function ayDoldur(id, tarihler) {
+  const aylar = [...new Set([seciliAy, bugun().slice(0, 7), ...tarihler.map(t => t.slice(0, 7))])].sort().reverse();
+  $(id).textContent = "";
+  aylar.forEach(a => $(id).append(el("option", {value: a, textContent: ayAdi(a)})));
+  $(id).value = seciliAy;
+}
+const sayi = n => n.toLocaleString("tr-TR", {maximumFractionDigits: 2});
+
+function puantajCiz() {
+  const kayit = secili.puantaj || (secili.puantaj = {});
+  const gun = $("pTarih").value || bugun();
+  const ul = $("pListe");
+  ul.textContent = "";
+  if (!secili.personel.length) ul.append(el("li", {className: "bos", textContent: "Önce Personel sekmesinden kişi ekleyin."}));
+  secili.personel.forEach(k => {
+    if (!k.id) { k.id = Date.now().toString(36) + Math.random().toString(36).slice(2); try { localStorage.setItem(SANTIYE, JSON.stringify(santiye)); } catch (e) {} }
+    const saat = el("input", {className: "miktar", type: "number", min: 0, max: 24, step: 0.5, placeholder: "Saat", value: kayit[gun]?.[k.id]?.saat ?? "", ariaLabel: k.ad + " çalışma saati"});
+    saat.onchange = () => {
+      const g = kayit[gun] || (kayit[gun] = {});
+      if (saat.value === "") delete g[k.id];
+      else g[k.id] = {ad: k.ad, saat: Math.min(24, Math.max(0, +saat.value))};
+      santiyeKaydet();
+    };
+    const li = el("li", {});
+    li.append(el("span", {textContent: k.ad}), saat);
+    ul.append(li);
+  });
+  ayDoldur("pAy", Object.keys(kayit));
+  const toplam = {};
+  Object.entries(kayit).filter(([t]) => t.startsWith(seciliAy)).forEach(([, g]) =>
+    Object.entries(g).forEach(([id, v]) => {
+      const t = toplam[id] || (toplam[id] = {ad: v.ad, gun: 0, saat: 0});
+      if (v.saat > 0) t.gun++;
+      t.saat += v.saat;
+    }));
+  $("pOzet").textContent = Object.values(toplam).map(t => t.ad + ": " + t.gun + " gün, " + sayi(t.saat) + " saat").join("\n") || "Bu ay için puantaj yok.";
+}
+
+function giderCiz() {
+  const tum = secili.gider || (secili.gider = []);
+  const onceki = $("gArac").value;
+  $("gArac").textContent = "";
+  $("gArac").append(el("option", {value: "", textContent: "Araç seçilmedi"}));
+  secili.arac.forEach(a => $("gArac").append(el("option", {textContent: [a.ad, a.plaka].filter(Boolean).join(" ")})));
+  $("gArac").value = onceki;
+  if ($("gArac").selectedIndex < 0) $("gArac").value = "";
+  ayDoldur("gAy", tum.map(g => g.tarih));
+  const liste = tum.filter(g => g.tarih.startsWith(seciliAy)).sort((a, b) => b.tarih.localeCompare(a.tarih));
+  const tur = {}, litre = {};
+  liste.forEach(g => {
+    tur[g.tur] = (tur[g.tur] || 0) + g.tutar;
+    if (g.litre) litre[g.arac || "Araçsız"] = (litre[g.arac || "Araçsız"] || 0) + g.litre;
+  });
+  $("gOzet").textContent = ["Aylık toplam: " + sayi(liste.reduce((t, g) => t + g.tutar, 0)) + " TL",
+    ...Object.entries(tur).map(([a, v]) => a + ": " + sayi(v) + " TL"),
+    ...Object.entries(litre).map(([a, v]) => a + " yakıtı: " + sayi(v) + " litre")].join("\n");
+  listeCiz("gListe", liste, "Bu ay için gider yok.", g => {
+    const yazi = el("span", {textContent: [g.tur, g.arac].filter(Boolean).join(", ")});
+    yazi.append(el("small", {textContent: [g.tarih.split("-").reverse().join("."), g.litre ? sayi(g.litre) + " litre" : "", g.not].filter(Boolean).join(", ")}));
+    return [yazi, el("b", {textContent: sayi(g.tutar) + " TL"})];
+  }, tum);
+}
+
+$("pTarih").value = $("gTarih").value = bugun();
+$("pTarih").onchange = () => { seciliAy = ($("pTarih").value || bugun()).slice(0, 7); santiyeCiz(); };
+["pAy", "gAy"].forEach(id => $(id).onchange = () => { seciliAy = $(id).value; santiyeCiz(); });
+$("gForm").onsubmit = e => {
+  e.preventDefault();
+  const tarih = $("gTarih").value;
+  secili.gider.push({tarih, tur: $("gTur").value, arac: $("gArac").value, litre: +$("gLitre").value, tutar: +$("gTutar").value, not: $("gNot").value.trim()});
+  seciliAy = tarih.slice(0, 7);
+  $("gLitre").value = $("gTutar").value = $("gNot").value = "";
+  santiyeKaydet();
+};
+
+function konumCiz() {
+  const konum = secili.konum || (secili.konum = {});
+  const adlar = [...new Set(secili.kuyu.map(k => k.ad))];
+  const ul = $("konumListe");
+  ul.textContent = "";
+  if (!adlar.length) ul.append(el("li", {className: "bos", textContent: "Konum atamak için önce kuyu kaydı ekleyin."}));
+  const proje = secili;
+  adlar.forEach(ad => {
+    const k = Object.hasOwn(konum, ad) ? konum[ad] : null;
+    const li = el("li", {className: "konum"});
+    const kutu = el("input", {value: k ? k.lat + ", " + k.lon : "", placeholder: "Enlem, boylam yapıştırın", ariaLabel: ad + " koordinatı"});
+    const ata = (lat, lon, mesaj) => {
+      proje.konum[ad] = {lat: +lat.toFixed(6), lon: +lon.toFixed(6)};
+      $("konumBilgi").textContent = mesaj;
+      santiyeKaydet();
+    };
+    kutu.onchange = () => {
+      if (!kutu.value.trim()) { delete proje.konum[ad]; santiyeKaydet(); return; }
+      const m = kutu.value.match(/^\s*\(?\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*\)?\s*$/);
+      if (!m || Math.abs(m[1]) > 90 || Math.abs(m[2]) > 180) {
+        $("konumBilgi").textContent = "Koordinatı şu biçimde yazın: 39.925018, 32.836956";
+        return;
+      }
+      ata(+m[1], +m[2], ad + " konumu kaydedildi.");
+    };
+    const gps = el("button", {textContent: "GPS ile ata", onclick: () => {
+      const olmadi = "GPS konumu alınamadı. Konum iznini kontrol edin veya koordinatı elle yapıştırın.";
+      if (!navigator.geolocation) { $("konumBilgi").textContent = olmadi; return; }
+      $("konumBilgi").textContent = "Konum alınıyor…";
+      navigator.geolocation.getCurrentPosition(
+        p => ata(p.coords.latitude, p.coords.longitude, ad + " konumu kaydedildi (yaklaşık ±" + Math.round(p.coords.accuracy) + " m)."),
+        () => { $("konumBilgi").textContent = olmadi; },
+        {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
+    }});
+    const harita = el("a", {target: "_blank", rel: "noopener", textContent: k ? "Uyduda göster" : "Uydu haritasını aç",
+      href: "https://www.google.com/maps?t=k" + (k ? "&q=" + k.lat + "," + k.lon : "")});
+    li.append(el("b", {textContent: ad}), kutu, gps, harita);
+    ul.append(li);
+  });
+}
+
+$("kuyuTarih").value = bugun();
+$("ay").onchange = () => { seciliAy = $("ay").value; santiyeCiz(); };
+$("kuyuForm").onsubmit = e => {
+  e.preventDefault();
+  const ad = $("kuyuAd").value.trim(), tarih = $("kuyuTarih").value;
+  const bas = +$("kuyuBas").value, bit = +$("kuyuBit").value;
+  if (!ad) return;
+  if (bit < bas) { $("kuyuHata").textContent = "Bitiş metresi başlangıçtan küçük olamaz."; return; }
+  $("kuyuHata").textContent = "";
+  secili.kuyu.push({ad, tarih, bas, bit});
+  seciliAy = tarih.slice(0, 7);
+  $("kuyuBas").value = bit;
+  $("kuyuBit").value = "";
+  santiyeKaydet();
+};
+$("perForm").onsubmit = e => {
+  e.preventDefault();
+  const ad = $("perAd").value.trim();
+  if (!ad) return;
+  secili.personel.push({ad, gorev: $("perGorev").value.trim(), tel: $("perTel").value.trim()});
+  e.target.reset();
+  santiyeKaydet();
+};
+$("projeForm").onsubmit = e => {
+  e.preventDefault();
+  const ad = $("projeAd").value.trim();
+  if (!ad) return;
+  santiye.projeler.push({ad, arac: [], malzeme: []});
+  e.target.reset();
+  santiyeKaydet();
+};
+$("don").onclick = () => { secili = null; santiyeCiz(); };
+$("projeSil").onclick = e => {
+  if (e.target.textContent === "Projeyi sil") { e.target.textContent = "Tüm kayıtlarıyla silinsin mi?"; return; }
+  (secili.belge || []).forEach(b => foto("delete", b.id).catch(() => {}));
+  santiye.projeler.splice(santiye.projeler.indexOf(secili), 1);
+  secili = null;
+  santiyeKaydet();
+};
+document.querySelectorAll("[data-alt]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-alt]").forEach(d => {
+    d.setAttribute("aria-pressed", d === b);
+    $(d.dataset.alt).hidden = d !== b;
+  });
+});
+document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-s]").forEach(d => {
+    d.setAttribute("aria-pressed", d === b);
+    $(d.dataset.s).hidden = d !== b;
+  });
+});
+santiyeCiz();
+</script>
+<style>
+.belge{border-top:2px solid var(--line);margin:16px 0;padding-top:4px}
+.belge label{display:block;margin:8px 0}
+.belge select,.belge input:not([type=file]),.belge textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.belge .cek{display:block;text-align:center;border:2px dashed var(--blue);border-radius:10px;padding:14px;cursor:pointer}
+dialog{max-width:95vw;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+dialog img{max-width:100%;max-height:75vh;display:block;margin-bottom:8px}
+</style>
+<dialog id="resimKutu"><img id="resim" alt="Belge fotoğrafı"><button onclick="resimKutu.close()">Kapat</button></dialog>
+<script>
+const BOLUM = {
+  malzeme: ["Depo çıkış fişi", "İrsaliye", "Diğer"],
+  gider: ["Fatura", "İrsaliye", "Sigorta belgesi", "Diğer"]
+};
+const db = () => new Promise((tamam, hata) => {
+  const r = indexedDB.open("santiyeBelge", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("foto");
+  r.onsuccess = () => tamam(r.result);
+  r.onerror = () => hata(r.error);
+});
+async function foto(islem, ...veri) {
+  const d = await db();
+  return new Promise((tamam, hata) => {
+    const t = d.transaction("foto", "readwrite");
+    const r = t.objectStore("foto")[islem](...veri);
+    t.oncomplete = () => { d.close(); tamam(r.result); };
+    t.onerror = t.onabort = () => { d.close(); hata(t.error); };
+  });
+}
+async function kucult(dosya) {
+  const r = await createImageBitmap(dosya);
+  const o = Math.min(1, 2000 / Math.max(r.width, r.height));
+  const c = el("canvas", {width: r.width * o, height: r.height * o});
+  c.getContext("2d").drawImage(r, 0, 0, c.width, c.height);
+  return new Promise(t => c.toBlob(t, "image/jpeg", 0.8));
+}
+let ocrYukleme, ocrAsama = "";
+const betik = src => new Promise((tamam, hata) => {
+  document.head.append(el("script", {src, onload: tamam, onerror: () => hata(new Error("indirilemedi"))}));
+});
+const ocrKutuphane = () => ocrYukleme || (ocrYukleme = betik("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js")
+  .catch(() => betik("https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js"))
+  .catch(e => { ocrYukleme = null; throw e; }));
+async function oku(resim) {
+  ocrAsama = "okuma programını indirme";
+  await ocrKutuphane();
+  ocrAsama = "Türkçe dil verisini hazırlama";
+  let isci, sure;
+  const is = (async () => {
+    isci = await Tesseract.createWorker("tur", 1, {errorHandler: () => {}});
+    ocrAsama = "fotoğrafı okuma";
+    return (await isci.recognize(resim)).data.text;
+  })();
+  const zaman = new Promise((_, hata) => sure = setTimeout(() => hata(new Error("90 saniyede yanıt gelmedi")), 90000));
+  try { return await Promise.race([is, zaman]); }
+  finally { clearTimeout(sure); if (isci) isci.terminate(); }
+}
+const trSayi = t => +t.replace(/\./g, "").replace(",", ".");
+const tutarBul = metin => {
+  const satirlar = metin.split("\n");
+  const toplam = satirlar.filter(s => /toplam|ödenecek|tutar|prim/i.test(s));
+  const bul = l => l.join(" ").match(/\d{1,3}(\.\d{3})*,\d{2}|\d+,\d{2}/g);
+  const s = bul(toplam) || bul(satirlar);
+  return s ? Math.max(...s.map(trSayi)) : "";
+};
+const tarihBul = metin => {
+  const m = metin.match(/\b(\d{2})[./-](\d{2})[./-](20\d{2})\b/);
+  return m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31 ? m[3] + "-" + m[2] + "-" + m[1] : bugun();
+};
+const KALEM = /^(.+?)[\s:|-]+(\d+(?:[.,]\d+)?)\s*(adet|torba|ton|kg|m³|m3|m²|m2|metre|mt|m|litre|lt)\.?(?=\s|$)/i;
+const BIRIM = {m3: "m³", m2: "m²", metre: "m", mt: "m", lt: "litre"};
+const kalemler = metin => metin.split("\n").map(s => s.trim().match(KALEM)).filter(Boolean).map(m => {
+  const b = m[3].toLocaleLowerCase("tr");
+  return {ad: m[1].trim(), miktar: +m[2].replace(",", "."), birim: BIRIM[b] || b};
+});
+
+const ciziciler = Object.keys(BOLUM).map(bolum => {
+  const kutu = el("div", {className: "belge"});
+  kutu.innerHTML = `<h2>Belgeler</h2>
+    <label>Belge türü <select class="tur">${BOLUM[bolum].map(t => `<option>${t}</option>`).join("")}</select></label>
+    <label class="cek">📷 Belge fotoğrafı çek<input type="file" accept="image/*" capture="environment" hidden></label>
+    <label class="cek">Galeriden seç<input type="file" accept="image/*" hidden></label>
+    <p role="status"></p>
+    <form hidden>
+      <label>Firma veya açıklama <input class="ad" required></label>
+      <label>Tarih <input class="tarih" type="date" required></label>
+      ${bolum === "gider" ? `<label>Tutar (TL) <input class="tutar" type="number" min="0" step="any"></label>
+      <label><input class="ekle" type="checkbox" style="width:auto"> Giderlere de ekle</label>`
+      : `<label>Kalemler (her satıra: ad miktar birim) <textarea class="kalem" rows="5" placeholder="Çimento 50 torba"></textarea></label>
+      <label>Stok <select class="stok"><option value="0">Değiştirme</option><option value="1">Stoğa ekle</option><option value="-1">Stoktan düş</option></select></label>`}
+      <label>Okunan metin <textarea class="metin" rows="4"></textarea></label>
+      <p><button type="button" class="doldur">Metinden doldur</button></p>
+      <button>Belgeyi kaydet</button>
+    </form>
+    <ul></ul>`;
+  $(bolum).append(kutu);
+  const q = s => kutu.querySelector(s);
+  let taslak = null;
+  kutu.querySelectorAll("[type=file]").forEach(girdi => girdi.onchange = async () => {
+    const dosya = girdi.files[0];
+    girdi.value = "";
+    if (!dosya) return;
+    const proje = secili, tur = q(".tur").value;
+    q("form").hidden = true;
+    q("[role=status]").textContent = "Belge okunuyor, biraz sürebilir…";
+    let resim, metin = "", not = "Kontrol edip kaydedin.";
+    try { resim = await kucult(dosya); }
+    catch (e) { q("[role=status]").textContent = "Fotoğraf açılamadı. JPG veya PNG deneyin."; return; }
+    try { metin = await oku(resim); }
+    catch (e) { not = "Metin okunamadı. Aşama: " + ocrAsama + ". Hata: " + (e?.message || e) + ". Metni yapıştırıp Metinden doldur düğmesine basabilirsiniz."; }
+    taslak = {proje, tur, resim};
+    q("form").reset();
+    q(".tarih").value = tarihBul(metin);
+    q(".metin").value = metin;
+    if (bolum === "gider") { q(".tutar").value = tutarBul(metin); q(".ekle").checked = tur === "Fatura"; }
+    else q(".kalem").value = kalemler(metin).map(k => k.ad + " " + k.miktar + " " + k.birim).join("\n");
+    q("form").hidden = secili !== proje;
+    q("[role=status]").textContent = not;
+  });
+  q(".doldur").onclick = () => {
+    const metin = q(".metin").value;
+    if (!metin.trim()) { q("[role=status]").textContent = "Önce metni kutuya yapıştırın."; return; }
+    q(".tarih").value = tarihBul(metin);
+    if (bolum === "gider") q(".tutar").value = tutarBul(metin);
+    else q(".kalem").value = kalemler(metin).map(k => k.ad + " " + k.miktar + " " + k.birim).join("\n");
+    q("[role=status]").textContent = "Dolduruldu, kontrol edip kaydedin.";
+  };
+  q("form").onsubmit = async e => {
+    e.preventDefault();
+    if (!taslak || taslak.proje !== secili) return;
+    const t = taslak;
+    taslak = null;
+    const b = {id: "b" + Date.now(), bolum, tur: t.tur, ad: q(".ad").value.trim(), tarih: q(".tarih").value, metin: q(".metin").value};
+    try { await foto("put", t.resim, b.id); }
+    catch (err) { taslak = t; q("[role=status]").textContent = "Fotoğraf kaydedilemedi. Depolama alanını kontrol edin."; return; }
+    if (bolum === "gider") {
+      b.tutar = +q(".tutar").value;
+      if (q(".ekle").checked && b.tutar > 0) t.proje.gider.push({tarih: b.tarih, tur: b.tur === "Fatura" || b.tur === "İrsaliye" ? "Malzeme" : "Diğer", arac: "", litre: 0, tutar: b.tutar, not: b.tur + ": " + b.ad});
+    } else {
+      const yon = +q(".stok").value;
+      b.kalem = q(".kalem").value;
+      if (yon) kalemler(b.kalem).forEach(k => {
+        const var_ = t.proje.malzeme.find(m => m.birim === k.birim && m.ad.toLocaleLowerCase("tr") === k.ad.toLocaleLowerCase("tr"));
+        if (var_) var_.miktar = Math.max(0, var_.miktar + yon * k.miktar);
+        else if (yon > 0) t.proje.malzeme.push(k);
+      });
+    }
+    (t.proje.belge || (t.proje.belge = [])).push(b);
+    q("form").hidden = true;
+    q("[role=status]").textContent = "Belge kaydedildi.";
+    santiyeKaydet();
+  };
+  return () => {
+    if (taslak && taslak.proje !== secili) { taslak = null; q("form").hidden = true; q("[role=status]").textContent = ""; }
+    const tum = secili.belge || (secili.belge = []);
+    const ul = q("ul");
+    ul.textContent = "";
+    const liste = tum.filter(b => b.bolum === bolum).sort((a, c) => c.tarih.localeCompare(a.tarih));
+    if (!liste.length) ul.append(el("li", {className: "bos", textContent: "Henüz belge yok."}));
+    liste.forEach(b => {
+      const yazi = el("span", {textContent: b.ad});
+      yazi.append(el("small", {textContent: [b.tur, b.tarih.split("-").reverse().join("."), b.tutar ? sayi(b.tutar) + " TL" : "", b.kalem].filter(Boolean).join(", ")}));
+      const gor = el("button", {textContent: "Gör", onclick: async () => {
+        const r = await foto("get", b.id).catch(() => null);
+        if (!r) { q("[role=status]").textContent = "Fotoğraf bulunamadı."; return; }
+        URL.revokeObjectURL($("resim").src);
+        $("resim").src = URL.createObjectURL(r);
+        $("resimKutu").showModal();
+      }});
+      const sil = el("button", {textContent: "Sil", onclick: () => {
+        if (sil.textContent === "Sil") { sil.textContent = "Emin misiniz?"; return; }
+        foto("delete", b.id).catch(() => {});
+        tum.splice(tum.indexOf(b), 1);
+        santiyeKaydet();
+      }});
+      const li = el("li", {});
+      li.append(yazi, gor, sil);
+      ul.append(li);
+    });
+  };
+});
+const eskiCiz = santiyeCiz;
+santiyeCiz = function () { eskiCiz(); if (secili) ciziciler.forEach(c => c()); };
+</script>
+</body>
+</html>
