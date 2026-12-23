@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Günlük İşlerim</title>
+<title>Şantiye Takip</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#17263a">
 <style>
 :root{--bg:#eef2f6;--card:#fff;--ink:#17263a;--soft:#5d6c80;--line:#d5dde7;--blue:#1f5fbf;--done:#1d7a55;--red:#b3362c;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#101823;--card:#182333;--ink:#e8eef6;--soft:#9aaabe;--line:#2c3a4f;--blue:#7fb0ff;--done:#62c99b;--red:#ff8d80;color-scheme:dark}}
@@ -1018,6 +1021,10 @@ sonYaz();
     q(".toplam").textContent = ayAdi(seciliAy) + " toplam masraf beyanı: " + (kurus / 100).toLocaleString("tr-TR", {minimumFractionDigits: 2}) + " TL";
   };
 })();
+</script>
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+navigator.storage?.persist?.().catch(() => {});
 </script>
 </body>
 </html>
