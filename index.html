@@ -54,6 +54,7 @@ li.konum button{border:1px solid var(--line);color:var(--ink)}
   <nav aria-label="Bölümler">
     <button data-s="isler" aria-pressed="true">İşler</button>
     <button data-s="proje" aria-pressed="false">Projeler</button>
+    <button data-s="yedek" aria-pressed="false">Yedek</button>
   </nav>
   <section id="isler">
   <div class="gun">
@@ -140,7 +141,7 @@ li.konum button{border:1px solid var(--line);color:var(--ink)}
     <label>Gün <input id="pTarih" type="date"></label>
     <ul id="pListe"></ul>
     <label>Ay <select id="pAy"></select></label>
-    <p id="pOzet" style="white-space:pre-line;font-weight:600"></p>
+    <div id="pOzet"></div>
   </div>
   <div id="gider" hidden>
     <form id="gForm">
@@ -158,6 +159,17 @@ li.konum button{border:1px solid var(--line);color:var(--ink)}
   </div>
     <button id="projeSil">Projeyi sil</button>
   </div>
+  </section>
+  <section id="yedek" hidden>
+    <h2>Yedekleme</h2>
+    <p>Yedek dosyası işleri, projeleri ve belge fotoğraflarını içerir. İndirdikten sonra Drive’a veya e-postanıza da kopyalayın.</p>
+    <button id="yedekAl">Yedek al</button>
+    <p id="sonYedek"></p>
+    <h2>Geri yükle</h2>
+    <p>Seçtiğiniz yedek, bu cihazdaki kayıtların yerine geçer.</p>
+    <input id="yedekSec" type="file" accept=".json,application/json" aria-label="Yedek dosyası" style="max-width:100%">
+    <p><button id="yukle" hidden>Mevcut kayıtların üzerine yaz</button></p>
+    <p id="yedekDurum" role="status"></p>
   </section>
 </main>
 <script>
@@ -356,6 +368,7 @@ function ayDoldur(id, tarihler) {
 }
 const sayi = n => n.toLocaleString("tr-TR", {maximumFractionDigits: 2});
 
+const durumBul = v => v.durum || (v.saat > 0 ? "Çalışma günü" : "Gelmedi");
 function puantajCiz() {
   const kayit = secili.puantaj || (secili.puantaj = {});
   const gun = $("pTarih").value || bugun();
@@ -364,26 +377,80 @@ function puantajCiz() {
   if (!secili.personel.length) ul.append(el("li", {className: "bos", textContent: "Önce Personel sekmesinden kişi ekleyin."}));
   secili.personel.forEach(k => {
     if (!k.id) { k.id = Date.now().toString(36) + Math.random().toString(36).slice(2); try { localStorage.setItem(SANTIYE, JSON.stringify(santiye)); } catch (e) {} }
-    const saat = el("input", {className: "miktar", type: "number", min: 0, max: 24, step: 0.5, placeholder: "Saat", value: kayit[gun]?.[k.id]?.saat ?? "", ariaLabel: k.ad + " çalışma saati"});
-    saat.onchange = () => {
+    const eski = kayit[gun]?.[k.id];
+    const durum = el("select", {ariaLabel: k.ad + " durumu"});
+    ["Seçin", "Çalışma günü", "Hafta tatili", "İzin", "Gelmedi"].forEach(d => durum.append(el("option", {value: d === "Seçin" ? "" : d, textContent: d})));
+    durum.value = eski ? durumBul(eski) : "";
+    durum.style.flex = "1";
+    const saat = el("input", {className: "miktar", type: "number", min: 0, max: 24, step: 0.5, placeholder: "Saat", value: eski?.saat || "", ariaLabel: k.ad + " çalışma saati"});
+    saat.hidden = durum.value !== "Çalışma günü";
+    const yaz = () => {
       const g = kayit[gun] || (kayit[gun] = {});
-      if (saat.value === "") delete g[k.id];
-      else g[k.id] = {ad: k.ad, saat: Math.min(24, Math.max(0, +saat.value))};
+      if (!durum.value) delete g[k.id];
+      else g[k.id] = {ad: k.ad, durum: durum.value, saat: durum.value === "Çalışma günü" ? Math.min(24, Math.max(0, +saat.value)) : 0};
       santiyeKaydet();
     };
+    durum.onchange = saat.onchange = yaz;
     const li = el("li", {});
-    li.append(el("span", {textContent: k.ad}), saat);
+    li.style.flexWrap = "wrap";
+    const ad = el("b", {textContent: k.ad});
+    ad.style.flexBasis = "100%";
+    li.append(ad, durum, saat);
     ul.append(li);
   });
   ayDoldur("pAy", Object.keys(kayit));
   const toplam = {};
   Object.entries(kayit).filter(([t]) => t.startsWith(seciliAy)).forEach(([, g]) =>
     Object.entries(g).forEach(([id, v]) => {
-      const t = toplam[id] || (toplam[id] = {ad: v.ad, gun: 0, saat: 0});
-      if (v.saat > 0) t.gun++;
+      const t = toplam[id] || (toplam[id] = {ad: v.ad, saat: 0, "Çalışma günü": 0, "Hafta tatili": 0, "İzin": 0, "Gelmedi": 0});
+      t[durumBul(v)]++;
       t.saat += v.saat;
     }));
-  $("pOzet").textContent = Object.values(toplam).map(t => t.ad + ": " + t.gun + " gün, " + sayi(t.saat) + " saat").join("\n") || "Bu ay için puantaj yok.";
+  takvimCiz(toplam, kayit);
+}
+let firca = "Çalışma günü";
+function takvimCiz(toplam, kayit) {
+  const TUR = {"Çalışma günü": ["Ç", "#1d7a55"], "Hafta tatili": ["T", "#1f5fbf"], "İzin": ["İ", "#a85400"], "Gelmedi": ["G", "#b3362c"]};
+  const kutu = $("pOzet");
+  kutu.textContent = "";
+  const kisiler = {};
+  secili.personel.forEach(k => kisiler[k.id] = toplam[k.id] ? {...toplam[k.id], ad: k.ad} : {ad: k.ad, saat: 0, "Çalışma günü": 0, "Hafta tatili": 0, "İzin": 0, "Gelmedi": 0});
+  Object.entries(toplam).forEach(([id, t]) => kisiler[id] = kisiler[id] || t);
+  if (!Object.keys(kisiler).length) return;
+  kutu.append(el("p", {textContent: "Bir durum seçin, sonra takvimde günlere dokunun. Aynı güne tekrar dokunursanız silinir."}));
+  const aciklama = el("p", {});
+  Object.entries(TUR).forEach(([ad, [harf, renk]]) => {
+    const e = el("button", {type: "button", textContent: harf + " = " + ad, ariaPressed: String(firca === ad), onclick: () => { firca = ad; santiyeCiz(); }});
+    e.style.cssText = "margin:0 6px 6px 0;padding:8px 10px;color:#fff;border:3px solid " + (firca === ad ? "var(--ink)" : renk) + ";font-weight:" + (firca === ad ? 700 : 400) + ";background:" + renk;
+    aciklama.append(e);
+  });
+  kutu.append(aciklama);
+  const [yil, ay] = seciliAy.split("-").map(Number);
+  const bosluk = (new Date(yil, ay - 1, 1).getDay() + 6) % 7;
+  const gunSayisi = new Date(yil, ay, 0).getDate();
+  Object.entries(kisiler).forEach(([id, t]) => {
+    const takvim = el("div", {});
+    takvim.style.cssText = "display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin-bottom:24px";
+    ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"].forEach(g => takvim.append(el("small", {textContent: g})));
+    for (let n = 0; n < bosluk; n++) takvim.append(el("span", {}));
+    for (let n = 1; n <= gunSayisi; n++) {
+      const tarih = seciliAy + "-" + ikili(n);
+      const v = kayit[tarih]?.[id];
+      const tur = v && TUR[durumBul(v)];
+      const hucre = el("button", {type: "button", textContent: n, ariaLabel: t.ad + ", " + n + ": " + (v ? durumBul(v) : "kayıt yok"), onclick: () => {
+        const g = kayit[tarih] || (kayit[tarih] = {});
+        if (g[id] && durumBul(g[id]) === firca) delete g[id];
+        else g[id] = {ad: t.ad, durum: firca, saat: firca === "Çalışma günü" ? g[id]?.saat || 0 : 0};
+        santiyeKaydet();
+      }});
+      hucre.style.cssText = "padding:8px 0;min-width:0;line-height:1.2";
+      if (tur) { hucre.style.background = tur[1]; hucre.style.color = "#fff"; hucre.style.borderColor = tur[1]; }
+      hucre.append(el("div", {textContent: tur ? tur[0] : "\u00a0"}));
+      takvim.append(hucre);
+    }
+    const baslik = el("p", {textContent: "Çalışma: " + t["Çalışma günü"] + " gün (" + sayi(t.saat) + " saat), Hafta tatili: " + t["Hafta tatili"] + ", İzin: " + t["İzin"] + ", Gelmedi: " + t["Gelmedi"]});
+    kutu.append(el("h2", {textContent: t.ad}), baslik, takvim);
+  });
 }
 
 function giderCiz() {
@@ -498,7 +565,7 @@ $("projeForm").onsubmit = e => {
 $("don").onclick = () => { secili = null; santiyeCiz(); };
 $("projeSil").onclick = e => {
   if (e.target.textContent === "Projeyi sil") { e.target.textContent = "Tüm kayıtlarıyla silinsin mi?"; return; }
-  (secili.belge || []).forEach(b => foto("delete", b.id).catch(() => {}));
+  [...(secili.belge || []), ...(secili.beyan || []).filter(b => b.id)].forEach(b => foto("delete", b.id).catch(() => {}));
   santiye.projeler.splice(santiye.projeler.indexOf(secili), 1);
   secili = null;
   santiyeKaydet();
@@ -525,7 +592,7 @@ santiyeCiz();
 dialog{max-width:95vw;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 dialog img{max-width:100%;max-height:75vh;display:block;margin-bottom:8px}
 </style>
-<dialog id="resimKutu"><img id="resim" alt="Belge fotoğrafı"><button onclick="resimKutu.close()">Kapat</button></dialog>
+<dialog id="resimKutu"><img id="resim" alt="Belge fotoğrafı"><div id="sayfalar"></div><p><a id="pdfIndir" download="belge.pdf" hidden>PDF’yi indir</a></p><button onclick="resimKutu.close()">Kapat</button></dialog>
 <script>
 const BOLUM = {
   malzeme: ["Depo çıkış fişi", "İrsaliye", "Diğer"],
@@ -574,6 +641,70 @@ async function oku(resim) {
   try { return await Promise.race([is, zaman]); }
   finally { clearTimeout(sure); if (isci) isci.terminate(); }
 }
+const pdfMi = d => d.type === "application/pdf" || /\.pdf$/i.test(d.name || "");
+const hazirla = async d => pdfMi(d) ? new Blob([await d.arrayBuffer()], {type: "application/pdf"}) : kucult(d);
+const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+let pdfYukleme;
+async function pdfAc(blob) {
+  await (pdfYukleme || (pdfYukleme = betik(PDFJS + "pdf.min.js").catch(e => { pdfYukleme = null; throw e; })));
+  pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
+  return pdfjsLib.getDocument({data: await blob.arrayBuffer(), isEvalSupported: false}).promise;
+}
+async function sayfaCiz(belge, no) {
+  const sayfa = await belge.getPage(no);
+  const olcek = 1600 / sayfa.getViewport({scale: 1}).width;
+  const gorunum = sayfa.getViewport({scale: Math.min(3, olcek)});
+  const c = el("canvas", {width: gorunum.width, height: gorunum.height});
+  await sayfa.render({canvasContext: c.getContext("2d"), viewport: gorunum}).promise;
+  return c;
+}
+async function metinAl(blob) {
+  if (blob.type !== "application/pdf") return oku(blob);
+  ocrAsama = "PDF açma";
+  const belge = await pdfAc(blob);
+  const sayfalar = Math.min(belge.numPages, 5);
+  let metin = "";
+  for (let n = 1; n <= sayfalar; n++) {
+    const satirlar = new Map();
+    (await (await belge.getPage(n)).getTextContent()).items.forEach(i => {
+      if (!i.str.trim()) return;
+      const y = Math.round(i.transform[5] / 3);
+      satirlar.set(y, [...(satirlar.get(y) || []), i]);
+    });
+    metin += [...satirlar].sort((a, b) => b[0] - a[0]).map(([, l]) => l.sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str).join(" ")).join("\n") + "\n";
+  }
+  if (metin.trim().length > 20) return metin;
+  metin = "";
+  for (let n = 1; n <= Math.min(sayfalar, 3); n++) {
+    const c = await sayfaCiz(belge, n);
+    metin += await oku(await new Promise(t => c.toBlob(t, "image/jpeg", 0.9))) + "\n";
+  }
+  return metin;
+}
+let adres;
+async function goster(r) {
+  const pdf = r.type === "application/pdf";
+  URL.revokeObjectURL(adres);
+  adres = URL.createObjectURL(r);
+  $("sayfalar").textContent = pdf ? "Açılıyor…" : "";
+  $("resim").hidden = pdf;
+  $("pdfIndir").hidden = !pdf;
+  if (pdf) $("pdfIndir").href = adres; else $("resim").src = adres;
+  $("resimKutu").showModal();
+  if (!pdf) return;
+  const bu = adres;
+  try {
+    const belge = await pdfAc(r);
+    if (bu !== adres) return;
+    $("sayfalar").textContent = "";
+    for (let n = 1; n <= Math.min(belge.numPages, 10); n++) {
+      const c = await sayfaCiz(belge, n);
+      if (bu !== adres) return;
+      c.style.width = "100%";
+      $("sayfalar").append(c);
+    }
+  } catch (e) { $("sayfalar").textContent = "Önizleme açılamadı, PDF’yi indirin."; }
+}
 const trSayi = t => +t.replace(/\./g, "").replace(",", ".");
 const tutarBul = metin => {
   const satirlar = metin.split("\n");
@@ -598,7 +729,7 @@ const ciziciler = Object.keys(BOLUM).map(bolum => {
   kutu.innerHTML = `<h2>Belgeler</h2>
     <label>Belge türü <select class="tur">${BOLUM[bolum].map(t => `<option>${t}</option>`).join("")}</select></label>
     <label class="cek">📷 Belge fotoğrafı çek<input type="file" accept="image/*" capture="environment" hidden></label>
-    <label class="cek">Galeriden seç<input type="file" accept="image/*" hidden></label>
+    <label class="cek">Galeri veya dosyalardan seç (PDF)<input type="file" accept="image/*,application/pdf,.pdf" hidden></label>
     <p role="status"></p>
     <form hidden>
       <label>Firma veya açıklama <input class="ad" required></label>
@@ -623,9 +754,9 @@ const ciziciler = Object.keys(BOLUM).map(bolum => {
     q("form").hidden = true;
     q("[role=status]").textContent = "Belge okunuyor, biraz sürebilir…";
     let resim, metin = "", not = "Kontrol edip kaydedin.";
-    try { resim = await kucult(dosya); }
-    catch (e) { q("[role=status]").textContent = "Fotoğraf açılamadı. JPG veya PNG deneyin."; return; }
-    try { metin = await oku(resim); }
+    try { resim = await hazirla(dosya); }
+    catch (e) { q("[role=status]").textContent = "Dosya açılamadı. PDF, JPG veya PNG deneyin."; return; }
+    try { metin = await metinAl(resim); }
     catch (e) { not = "Metin okunamadı. Aşama: " + ocrAsama + ". Hata: " + (e?.message || e) + ". Metni yapıştırıp Metinden doldur düğmesine basabilirsiniz."; }
     taslak = {proje, tur, resim};
     q("form").reset();
@@ -682,9 +813,7 @@ const ciziciler = Object.keys(BOLUM).map(bolum => {
       const gor = el("button", {textContent: "Gör", onclick: async () => {
         const r = await foto("get", b.id).catch(() => null);
         if (!r) { q("[role=status]").textContent = "Fotoğraf bulunamadı."; return; }
-        URL.revokeObjectURL($("resim").src);
-        $("resim").src = URL.createObjectURL(r);
-        $("resimKutu").showModal();
+        await goster(r);
       }});
       const sil = el("button", {textContent: "Sil", onclick: () => {
         if (sil.textContent === "Sil") { sil.textContent = "Emin misiniz?"; return; }
@@ -700,6 +829,195 @@ const ciziciler = Object.keys(BOLUM).map(bolum => {
 });
 const eskiCiz = santiyeCiz;
 santiyeCiz = function () { eskiCiz(); if (secili) ciziciler.forEach(c => c()); };
+</script>
+<script>
+const sonYaz = () => {
+  let t = null;
+  try { t = localStorage.getItem("sonYedek"); } catch (e) {}
+  $("sonYedek").textContent = t ? "Son yedek: " + t.split("-").reverse().join(".") : "Henüz yedek alınmadı.";
+};
+const veriyeCevir = blob => new Promise((tamam, hata) => {
+  const r = new FileReader();
+  r.onload = () => tamam(r.result);
+  r.onerror = () => hata(r.error);
+  r.readAsDataURL(blob);
+});
+$("yedekAl").onclick = async () => {
+  $("yedekDurum").textContent = "Yedek hazırlanıyor…";
+  try {
+    const fotolar = {};
+    let eksik = 0;
+    for (const b of santiye.projeler.flatMap(p => [...(p.belge || []), ...(p.beyan || []).filter(b => b.id)])) {
+      const r = await foto("get", b.id);
+      if (r) fotolar[b.id] = await veriyeCevir(r); else eksik++;
+    }
+    const dosya = new Blob([JSON.stringify({uygulama: "santiye", surum: 1, veri, santiye, fotolar})], {type: "application/json"});
+    const a = el("a", {href: URL.createObjectURL(dosya), download: "santiye-yedek-" + bugun() + ".json"});
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    try { localStorage.setItem("sonYedek", bugun()); } catch (e) {}
+    sonYaz();
+    $("yedekDurum").textContent = "Yedek oluşturuldu. İndirilenler klasörünü kontrol edin." + (eksik ? " " + eksik + " fotoğraf bulunamadı." : "");
+  } catch (e) { $("yedekDurum").textContent = "Yedek alınamadı: " + e.message; }
+};
+let gelen = null;
+$("yedekSec").onchange = async () => {
+  gelen = null;
+  $("yukle").hidden = true;
+  const dosya = $("yedekSec").files[0];
+  if (!dosya) return;
+  try {
+    const d = JSON.parse(await dosya.text());
+    if (d.uygulama !== "santiye" || !d.veri || !Array.isArray(d.santiye?.projeler)) throw new Error();
+    gelen = d;
+    $("yukle").hidden = false;
+    $("yedekDurum").textContent = "Yedekte " + d.santiye.projeler.length + " proje var.";
+  } catch (e) { $("yedekDurum").textContent = "Bu dosya geçerli bir yedek değil."; }
+};
+$("yukle").onclick = async () => {
+  if (!gelen) return;
+  try {
+    for (const [id, url] of Object.entries(gelen.fotolar || {}))
+      await foto("put", await (await fetch(url)).blob(), id);
+    const eski = localStorage.getItem(ANAHTAR);
+    localStorage.setItem(ANAHTAR, JSON.stringify(gelen.veri));
+    try { localStorage.setItem(SANTIYE, JSON.stringify(gelen.santiye)); }
+    catch (e) { if (eski !== null) localStorage.setItem(ANAHTAR, eski); throw e; }
+    location.reload();
+  } catch (e) { $("yedekDurum").textContent = "Geri yüklenemedi: " + e.message; }
+};
+sonYaz();
+</script>
+<script>
+(() => {
+  const gider = $("gider");
+  const projeKismi = el("div", {});
+  projeKismi.append(...gider.childNodes);
+  const kutu = el("div", {className: "belge", hidden: true});
+  kutu.style.borderTop = "0";
+  kutu.innerHTML = `
+    <label class="cek">📷 Fiş, fatura veya bilet çek<input type="file" accept="image/*" capture="environment" hidden></label>
+    <label class="cek">Galeri veya dosyalardan seç (PDF)<input type="file" accept="image/*,application/pdf,.pdf" hidden></label>
+    <p role="status"></p>
+    <form>
+      <label>Harcamayı yapan <select class="kisi" required></select></label>
+      <label class="baska" hidden>Kişinin adı <input class="kisiAd"></label>
+      <label>Tür <select class="tur"><option>Fiş</option><option>Fatura</option><option>Otobüs bileti</option><option>Taksi</option><option>Yemek</option><option>Diğer</option></select></label>
+      <label>Açıklama <input class="ad" placeholder="ör. Ankara–Konya bileti"></label>
+      <label>Tarih <input class="tarih" type="date" required></label>
+      <label>Tutar (TL) <input class="tutar" type="number" min="0.01" step="0.01" required></label>
+      <button>Beyana ekle</button>
+    </form>
+    <p><label>Ay <select id="bAy"></select></label></p>
+    <ul></ul>
+    <p class="kisiler" style="white-space:pre-line;text-align:right"></p>
+    <p class="toplam" style="font-size:1.25rem;font-weight:700;text-align:right"></p>`;
+  const secim = el("nav", {ariaLabel: "Gider bölümü"});
+  const dugmeler = ["Proje giderleri", "Masraf beyanı"].map((ad, n) => el("button", {type: "button", textContent: ad, ariaPressed: String(n === 0), onclick: () => {
+    projeKismi.hidden = n !== 0;
+    kutu.hidden = n !== 1;
+    dugmeler.forEach((d, i) => d.ariaPressed = String(i === n));
+  }}));
+  secim.append(...dugmeler);
+  gider.append(secim, projeKismi, kutu);
+
+  const q = s => kutu.querySelector(s);
+  const durum = m => q("[role=status]").textContent = m;
+  let resim = null, proje = null, sira = 0;
+  const temizle = () => { resim = null; sira++; q("form").reset(); q(".baska").hidden = true; q(".kisiAd").required = false; q(".tarih").value = bugun(); durum(""); };
+
+  kutu.querySelectorAll("[type=file]").forEach(girdi => girdi.onchange = async () => {
+    const dosya = girdi.files[0];
+    girdi.value = "";
+    if (!dosya) return;
+    temizle();
+    const no = sira;
+    let yeni, metin = "";
+    try { yeni = await hazirla(dosya); } catch (e) { durum("Fotoğraf açılamadı."); return; }
+    if (no !== sira) return;
+    resim = yeni;
+    durum("Fotoğraf eklendi, okunuyor…");
+    try { metin = await metinAl(yeni); } catch (e) {}
+    if (no !== sira) return;
+    if (metin) {
+      q(".tarih").value = tarihBul(metin);
+      if (!q(".tutar").value) q(".tutar").value = tutarBul(metin);
+    }
+    durum(metin ? "Tarih ve tutarı kontrol edin." : "Metin okunamadı, tutarı elle yazın.");
+  });
+
+  const BASKA = "__baska";
+  q(".kisi").onchange = () => {
+    const baska = q(".kisi").value === BASKA;
+    q(".baska").hidden = !baska;
+    q(".kisiAd").required = baska;
+  };
+  q("form").onsubmit = async e => {
+    e.preventDefault();
+    const p = secili, r = resim;
+    const kisi = q(".kisi").value === BASKA ? q(".kisiAd").value.trim() : q(".kisi").value;
+    if (!kisi) { durum("Harcamayı yapan kişiyi yazın."); return; }
+    const b = {kisi, tur: q(".tur").value, ad: q(".ad").value.trim(), tarih: q(".tarih").value, tutar: +q(".tutar").value};
+    sira++;
+    resim = null;
+    if (r) {
+      b.id = "m" + Date.now();
+      try { await foto("put", r, b.id); }
+      catch (err) { resim = r; durum("Fotoğraf kaydedilemedi."); return; }
+    }
+    (p.beyan || (p.beyan = [])).push(b);
+    seciliAy = b.tarih.slice(0, 7);
+    temizle();
+    durum("Beyana eklendi.");
+    santiyeKaydet();
+  };
+  $("bAy").onchange = () => { seciliAy = $("bAy").value; santiyeCiz(); };
+
+  const onceki = santiyeCiz;
+  santiyeCiz = function () {
+    onceki();
+    if (!secili) return;
+    if (proje !== secili) { proje = secili; temizle(); }
+    const tum = secili.beyan || (secili.beyan = []);
+    const kisi = q(".kisi"), eskiKisi = kisi.value;
+    const adlar = [...new Set([...(secili.personel || []).map(k => k.ad), ...tum.map(b => b.kisi).filter(Boolean)])];
+    kisi.textContent = "";
+    kisi.append(el("option", {value: "", textContent: "Kişi seçin"}), ...adlar.map(a => el("option", {value: a, textContent: a})), el("option", {value: BASKA, textContent: "Başka biri…"}));
+    kisi.value = eskiKisi;
+    if (kisi.selectedIndex < 0) kisi.value = "";
+    ayDoldur("bAy", tum.map(b => b.tarih));
+    const liste = tum.filter(b => b.tarih.startsWith(seciliAy)).sort((a, b) => a.tarih.localeCompare(b.tarih));
+    const ul = q("ul");
+    ul.textContent = "";
+    if (!liste.length) ul.append(el("li", {className: "bos", textContent: "Bu ay için masraf yok."}));
+    liste.forEach(b => {
+      const yazi = el("span", {textContent: b.ad || b.tur});
+      yazi.append(el("small", {textContent: [b.kisi || "Kişi belirtilmemiş", b.tarih.split("-").reverse().join("."), b.tur].join(", ")}));
+      const li = el("li", {});
+      li.append(yazi, el("b", {textContent: sayi(b.tutar) + " TL"}));
+      if (b.id) li.append(el("button", {textContent: "Gör", onclick: async () => {
+        const r = await foto("get", b.id).catch(() => null);
+        if (!r) { durum("Fotoğraf bulunamadı."); return; }
+        await goster(r);
+      }}));
+      const sil = el("button", {textContent: "Sil", onclick: () => {
+        if (sil.textContent === "Sil") { sil.textContent = "Emin misiniz?"; return; }
+        if (b.id) foto("delete", b.id).catch(() => {});
+        tum.splice(tum.indexOf(b), 1);
+        santiyeKaydet();
+      }});
+      li.append(sil);
+      ul.append(li);
+    });
+    const kurus = liste.reduce((t, b) => t + Math.round(b.tutar * 100), 0);
+    const kisiToplam = {};
+    liste.forEach(b => { const a = b.kisi || "Kişi belirtilmemiş"; kisiToplam[a] = (kisiToplam[a] || 0) + Math.round(b.tutar * 100); });
+    q(".kisiler").textContent = Object.entries(kisiToplam).map(([a, v]) => a + ": " + (v / 100).toLocaleString("tr-TR", {minimumFractionDigits: 2}) + " TL").join("\n");
+    q(".toplam").textContent = ayAdi(seciliAy) + " toplam masraf beyanı: " + (kurus / 100).toLocaleString("tr-TR", {minimumFractionDigits: 2}) + " TL";
+  };
+})();
 </script>
 </body>
 </html>
